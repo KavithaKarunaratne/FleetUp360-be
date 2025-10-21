@@ -4,8 +4,13 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework import status
 from rest_framework_simplejwt.tokens import AccessToken
-from .serializers import ChangePasswordSerializer, LoginSerializer, UserProfileSerializer
+from .serializers import ChangePasswordSerializer, LoginSerializer, UserProfileSerializer, DocumentSerializer
+from .models import Document
 from django.utils.translation import gettext as _
+from django.core.files.storage import default_storage
+from django.conf import settings
+import hashlib
+import os
 
 class UserLoginAPIView(APIView):
     authentication_classes = []   # optional: avoids CSRF/session auth in Postman
@@ -105,3 +110,63 @@ class ChangePasswordView(APIView):
             }, status=status.HTTP_200_OK)
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class DocumentUploadView(APIView):
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        try:
+            if 'file' not in request.FILES:
+                return Response({
+                    "error": "No file provided",
+                    "status": "error",
+                    "code": 400
+                }, status=status.HTTP_400_BAD_REQUEST)
+            
+            uploaded_file = request.FILES['file']
+            file_name = uploaded_file.name
+            
+            file_content = uploaded_file.read()
+            hash_object = hashlib.md5(file_content)
+            file_extension = file_name.split('.')[-1].lower() if '.' in file_name else ''
+            file_hash = f"{hash_object.hexdigest()}.{file_extension}"
+            
+            if Document.objects.filter(file_hash=file_hash).exists():
+                existing_document = Document.objects.get(file_hash=file_hash)
+                serializer = DocumentSerializer(existing_document)
+                return Response({
+                    "data": serializer.data,
+                    "message": "Document already exists",
+                    "status": "success",
+                    "code": 200
+                }, status=status.HTTP_200_OK)
+            
+           
+            file_path = f"documents/{file_hash}"
+            saved_path = default_storage.save(file_path, uploaded_file)
+            
+            
+            file_url = f"{settings.MEDIA_URL}{saved_path}"
+            
+        
+            document = Document.objects.create(
+                file_name=file_name,
+                file_hash=file_hash,
+                file_url=file_url,
+                uploaded_by=request.user
+            )
+            
+            serializer = DocumentSerializer(document)
+            return Response({
+                "data": serializer.data,
+                "message": "Document Uploaded successfully",
+                "status": "success",
+                "code": 200
+            }, status=status.HTTP_200_OK)
+            
+        except Exception as e:
+            return Response({
+                "error": f"Upload failed: {str(e)}",
+                "status": "error",
+                "code": 500
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
