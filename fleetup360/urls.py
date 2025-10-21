@@ -16,12 +16,18 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path
+from django.conf import settings
+from django.conf.urls.static import static
 
-from users.views import ChangePasswordView, UserLoginAPIView, UserProfileAPIView
+from users.views import ChangePasswordView, UserLoginAPIView, UserProfileAPIView, DocumentUploadView
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/users/login/', UserLoginAPIView.as_view(), name='login'),
     path('api/users/<int:id>/', UserProfileAPIView.as_view(), name='profile'),
     path('api/users/<int:id>/change-password/', ChangePasswordView.as_view(), name='change-password'),
+    path('api/documents/', DocumentUploadView.as_view(), name='document-upload'),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
